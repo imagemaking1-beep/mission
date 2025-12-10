@@ -14,35 +14,35 @@ const MapScreen: React.FC<Props> = ({ unlockedLocations, completedLocations, onS
 
   return (
     <div className="flex flex-col min-h-screen bg-imf-black text-gray-300 font-sans">
-      <header className="p-4 border-b border-imf-gray flex justify-between items-center bg-imf-dark/90 sticky top-0 z-20 backdrop-blur-md">
-        <h2 className="text-xl text-imf-cyan font-bold tracking-widest flex items-center gap-2">
-            <GlobeIcon /> 전 세계 추적 현황
+      <header className="p-3 md:p-4 border-b border-imf-gray flex justify-between items-center bg-imf-dark/90 sticky top-0 z-20 backdrop-blur-md">
+        <h2 className="text-base md:text-xl text-imf-cyan font-bold tracking-widest flex items-center gap-2">
+            <GlobeIcon /> <span className="hidden sm:inline">전 세계 추적 현황</span><span className="sm:hidden">추적 현황</span>
         </h2>
         <div className="flex items-center gap-2 font-mono">
            <span className="w-2 h-2 bg-imf-red rounded-full animate-pulse"></span>
-           <span className="text-xs">SATELLITE ONLINE</span>
+           <span className="text-[10px] md:text-xs">SATELLITE ONLINE</span>
         </div>
       </header>
 
-      <main className="flex-1 p-4 md:p-8 relative">
+      <main className="flex-1 p-3 md:p-8 relative pb-20 md:pb-8">
          {/* Decorative Map Background */}
          <div className="absolute inset-0 opacity-30 pointer-events-none bg-[url('https://upload.wikimedia.org/wikipedia/commons/thumb/e/ec/World_map_blank_without_borders.svg/2000px-World_map_blank_without_borders.svg.png')] bg-center bg-cover mix-blend-overlay"></div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 relative z-10 max-w-7xl mx-auto">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 relative z-10 max-w-7xl mx-auto">
           {locations.map((loc) => {
             const isUnlocked = unlockedLocations.includes(loc.id);
             const isCompleted = completedLocations.includes(loc.id);
             const isNext = isUnlocked && !isCompleted;
 
             return (
-              <div 
+              <div
                 key={loc.id}
                 onClick={() => isUnlocked ? onSelectLocation(loc.id) : null}
                 className={`
-                  relative border-2 transition-all duration-300 cursor-pointer overflow-hidden rounded-lg group h-64 flex flex-col
+                  relative border-2 transition-all duration-300 cursor-pointer overflow-hidden rounded-lg group h-64 flex flex-col active:scale-95
                   ${isCompleted ? 'border-imf-cyan/50' : ''}
-                  ${isNext ? 'border-imf-red shadow-[0_0_20px_rgba(255,0,60,0.3)] scale-[1.02]' : ''}
-                  ${!isUnlocked ? 'border-imf-gray opacity-60 grayscale cursor-not-allowed' : ''}
+                  ${isNext ? 'border-imf-red shadow-[0_0_20px_rgba(255,0,60,0.3)] md:scale-[1.02]' : ''}
+                  ${!isUnlocked ? 'border-imf-gray opacity-60 grayscale cursor-not-allowed' : 'hover:scale-105'}
                 `}
               >
                 {/* Background Image for Card */}

@@ -13,6 +13,7 @@ import Timer from './components/Timer';
 import AdminLogin from './components/AdminLogin';
 import AdminDashboard from './components/AdminDashboard';
 import UserJoin from './components/UserJoin';
+import BackgroundMusic from './components/BackgroundMusic';
 import { UserCog, Users } from 'lucide-react';
 
 const App: React.FC = () => {
@@ -25,20 +26,20 @@ const App: React.FC = () => {
     teams: {},
   });
 
-  // Sync Room Data globally
+  // Optimized Sync Room Data globally with adaptive polling
   useEffect(() => {
     const syncData = () => {
       const room = getRoomData();
       const teams = getTeamsData();
-      
+
       setGameState(prev => {
         // If user is waiting in room and game starts, move to Intro/Map
         let nextStage = prev.stage;
-        
+
         if (prev.stage === Stage.WAITING_ROOM && room?.isStarted) {
            nextStage = Stage.INTRO;
         }
-        
+
         // If game ended, move to success (or result view)
         if (room?.isEnded && prev.stage !== Stage.SUCCESS && prev.stage !== Stage.ADMIN_DASHBOARD) {
             // Force end for users
@@ -49,14 +50,26 @@ const App: React.FC = () => {
       });
     };
 
+    // Adaptive polling interval based on current stage
+    const getPollingInterval = () => {
+      const stage = gameState.stage;
+      if (stage === Stage.WAITING_ROOM || stage === Stage.ADMIN_DASHBOARD) {
+        return 1000; // 1s for critical stages (waiting/admin monitoring)
+      } else if (stage === Stage.MAP || stage === Stage.PUZZLE_VIEW) {
+        return 2000; // 2s during active gameplay
+      }
+      return 5000; // 5s for other stages
+    };
+
     syncData();
     window.addEventListener('storage', syncData);
-    const interval = setInterval(syncData, 1000); // Polling backup
+    const interval = setInterval(syncData, getPollingInterval());
+
     return () => {
       window.removeEventListener('storage', syncData);
       clearInterval(interval);
     }
-  }, []);
+  }, [gameState.stage]);
 
   // --- Handlers ---
 
@@ -263,15 +276,20 @@ const App: React.FC = () => {
     <>
         {/* Global Timer synced with Server/Room Start Time */}
         {gameState.room?.startTime && (
-            <Timer 
-                startTime={gameState.room.startTime} 
-                durationMinutes={60} 
-                onTimeExpire={handleTimeExpire} 
+            <Timer
+                startTime={gameState.room.startTime}
+                durationMinutes={60}
+                onTimeExpire={handleTimeExpire}
             />
         )}
 
+        {/* Background Music - Available during active gameplay */}
+        {(gameState.stage === Stage.MAP || gameState.stage === Stage.PUZZLE_VIEW) && (
+            <BackgroundMusic />
+        )}
+
         {gameState.stage === Stage.PUZZLE_VIEW && gameState.currentLocationId ? (
-            <PuzzleView 
+            <PuzzleView
                 puzzle={PUZZLES[gameState.currentLocationId]}
                 onBack={handleBackToMap}
                 onSolve={handleSolvePuzzle}
@@ -279,7 +297,7 @@ const App: React.FC = () => {
                 onUseHint={handleUseHint}
             />
         ) : (
-            <MapScreen 
+            <MapScreen
                 unlockedLocations={unlockedLocations}
                 completedLocations={completedLocations}
                 onSelectLocation={handleSelectLocation}
