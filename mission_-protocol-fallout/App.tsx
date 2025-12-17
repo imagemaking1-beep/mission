@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { GameState, Stage, LocationId, RoomData } from './types';
 import { PUZZLES } from './constants';
-import { getRoomData, getTeamsData, updateTeamProgress } from './services/storageService';
+import { updateTeamProgress, subscribeToRoom, subscribeToTeams } from './services/storageService';
 
 // Screens
 import IntroScreen from './components/IntroScreen';
@@ -26,50 +26,38 @@ const App: React.FC = () => {
     teams: {},
   });
 
-  // Optimized Sync Room Data globally with adaptive polling
+  // Firebase Real-time Sync - Replace polling with real-time listeners
   useEffect(() => {
-    const syncData = () => {
-      const room = getRoomData();
-      const teams = getTeamsData();
-
+    // Subscribe to room changes
+    const unsubscribeRoom = subscribeToRoom((room) => {
       setGameState(prev => {
-        // If user is waiting in room and game starts, move to Intro/Map
         let nextStage = prev.stage;
 
+        // If user is waiting in room and game starts, move to Intro
         if (prev.stage === Stage.WAITING_ROOM && room?.isStarted) {
-           nextStage = Stage.INTRO;
+          nextStage = Stage.INTRO;
         }
 
-        // If game ended, move to success (or result view)
+        // If game ended, handle end state
         if (room?.isEnded && prev.stage !== Stage.SUCCESS && prev.stage !== Stage.ADMIN_DASHBOARD) {
-            // Force end for users
-           // Ideally show a "Game Over - Check Main Screen" but reusing Success for now or Failure
+          // Force end for users
         }
 
-        return { ...prev, room, teams, stage: nextStage };
+        return { ...prev, room, stage: nextStage };
       });
-    };
+    });
 
-    // Adaptive polling interval based on current stage
-    const getPollingInterval = () => {
-      const stage = gameState.stage;
-      if (stage === Stage.WAITING_ROOM || stage === Stage.ADMIN_DASHBOARD) {
-        return 1000; // 1s for critical stages (waiting/admin monitoring)
-      } else if (stage === Stage.MAP || stage === Stage.PUZZLE_VIEW) {
-        return 2000; // 2s during active gameplay
-      }
-      return 5000; // 5s for other stages
-    };
+    // Subscribe to teams changes
+    const unsubscribeTeams = subscribeToTeams((teams) => {
+      setGameState(prev => ({ ...prev, teams }));
+    });
 
-    syncData();
-    window.addEventListener('storage', syncData);
-    const interval = setInterval(syncData, getPollingInterval());
-
+    // Cleanup subscriptions on unmount
     return () => {
-      window.removeEventListener('storage', syncData);
-      clearInterval(interval);
-    }
-  }, [gameState.stage]);
+      unsubscribeRoom();
+      unsubscribeTeams();
+    };
+  }, []);
 
   // --- Handlers ---
 

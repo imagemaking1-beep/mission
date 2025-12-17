@@ -1,35 +1,48 @@
+// Storage Service - Firebase Implementation
+// This replaces localStorage with Firebase Realtime Database
+// for multi-device synchronization
+import { database } from './firebase';
+import { ref, set, get, onValue, remove, update } from 'firebase/database';
 import { RoomData, TeamData, LocationId } from '../types';
 
-const STORAGE_KEY_ROOM = 'imf_room_data';
-const STORAGE_KEY_TEAMS = 'imf_teams_data';
+const ROOM_PATH = 'rooms/current';
+const TEAMS_PATH = 'teams';
 
 // --- Room Management ---
 
-export const saveRoomData = (data: RoomData) => {
-  localStorage.setItem(STORAGE_KEY_ROOM, JSON.stringify(data));
-  window.dispatchEvent(new Event('storage')); // Trigger update for same-tab
+export const saveRoomData = (data: RoomData): void => {
+  const roomRef = ref(database, ROOM_PATH);
+  set(roomRef, data).catch((error) => {
+    console.error('❌ Error saving room data:', error);
+  });
 };
 
 export const getRoomData = (): RoomData | null => {
-  const data = localStorage.getItem(STORAGE_KEY_ROOM);
-  return data ? JSON.parse(data) : null;
+  // This function is synchronous for compatibility
+  // Use subscribeToRoom for real-time updates
+  return null; // Will be populated by real-time listener
 };
 
-export const clearGameData = () => {
-  localStorage.removeItem(STORAGE_KEY_ROOM);
-  localStorage.removeItem(STORAGE_KEY_TEAMS);
-  window.dispatchEvent(new Event('storage'));
+export const clearGameData = (): void => {
+  const roomRef = ref(database, ROOM_PATH);
+  const teamsRef = ref(database, TEAMS_PATH);
+
+  Promise.all([remove(roomRef), remove(teamsRef)])
+    .then(() => console.log('✅ Game data cleared'))
+    .catch((error) => console.error('❌ Error clearing data:', error));
 };
 
 // --- Team Management ---
 
 export const getTeamsData = (): Record<number, TeamData> => {
-  const data = localStorage.getItem(STORAGE_KEY_TEAMS);
-  return data ? JSON.parse(data) : {};
+  // This function is synchronous for compatibility
+  // Use subscribeToTeams for real-time updates
+  return {}; // Will be populated by real-time listener
 };
 
-export const initializeTeams = (count: number) => {
+export const initializeTeams = (count: number): void => {
   const teams: Record<number, TeamData> = {};
+
   for (let i = 1; i <= count; i++) {
     teams[i] = {
       teamId: i,
@@ -44,29 +57,81 @@ export const initializeTeams = (count: number) => {
       isDead: false,
     };
   }
-  localStorage.setItem(STORAGE_KEY_TEAMS, JSON.stringify(teams));
-  window.dispatchEvent(new Event('storage'));
+
+  const teamsRef = ref(database, TEAMS_PATH);
+  set(teamsRef, teams)
+    .then(() => console.log(`✅ Initialized ${count} teams`))
+    .catch((error) => console.error('❌ Error initializing teams:', error));
 };
 
-export const joinTeam = (teamId: number, userName: string) => {
-  const teams = getTeamsData();
-  if (teams[teamId]) {
-    if (!teams[teamId].members.includes(userName)) {
-      teams[teamId].members.push(userName);
-      localStorage.setItem(STORAGE_KEY_TEAMS, JSON.stringify(teams));
-      window.dispatchEvent(new Event('storage'));
+export const joinTeam = (teamId: number, userName: string): void => {
+  const teamRef = ref(database, `${TEAMS_PATH}/${teamId}/members`);
+
+  get(teamRef).then((snapshot) => {
+    const members = snapshot.exists() ? (snapshot.val() as string[]) : [];
+
+    if (!members.includes(userName)) {
+      members.push(userName);
+      set(teamRef, members)
+        .then(() => console.log(`✅ ${userName} joined team ${teamId}`))
+        .catch((error) => console.error('❌ Error joining team:', error));
     }
-  }
+  });
 };
 
 export const updateTeamProgress = (
-  teamId: number, 
+  teamId: number,
   updates: Partial<TeamData>
-) => {
-  const teams = getTeamsData();
-  if (teams[teamId]) {
-    teams[teamId] = { ...teams[teamId], ...updates };
-    localStorage.setItem(STORAGE_KEY_TEAMS, JSON.stringify(teams));
-    window.dispatchEvent(new Event('storage'));
-  }
+): void => {
+  const teamRef = ref(database, `${TEAMS_PATH}/${teamId}`);
+
+  update(teamRef, updates)
+    .then(() => console.log(`✅ Team ${teamId} updated`))
+    .catch((error) => console.error('❌ Error updating team:', error));
+};
+
+// --- Real-time Listeners ---
+
+export const subscribeToRoom = (
+  callback: (room: RoomData | null) => void
+): (() => void) => {
+  const roomRef = ref(database, ROOM_PATH);
+
+  const unsubscribe = onValue(
+    roomRef,
+    (snapshot) => {
+      if (snapshot.exists()) {
+        callback(snapshot.val() as RoomData);
+      } else {
+        callback(null);
+      }
+    },
+    (error) => {
+      console.error('❌ Room subscription error:', error);
+    }
+  );
+
+  return unsubscribe;
+};
+
+export const subscribeToTeams = (
+  callback: (teams: Record<number, TeamData>) => void
+): (() => void) => {
+  const teamsRef = ref(database, TEAMS_PATH);
+
+  const unsubscribe = onValue(
+    teamsRef,
+    (snapshot) => {
+      if (snapshot.exists()) {
+        callback(snapshot.val() as Record<number, TeamData>);
+      } else {
+        callback({});
+      }
+    },
+    (error) => {
+      console.error('❌ Teams subscription error:', error);
+    }
+  );
+
+  return unsubscribe;
 };
