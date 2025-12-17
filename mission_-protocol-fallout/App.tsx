@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { GameState, Stage, LocationId, RoomData } from './types';
 import { PUZZLES } from './constants';
-import { getRoomData, getTeamsData, updateTeamProgress } from './services/storageService';
+import { updateTeamProgress, subscribeToRoom, subscribeToTeams } from './services/storageService';
 
 // Screens
 import IntroScreen from './components/IntroScreen';
@@ -13,6 +13,7 @@ import Timer from './components/Timer';
 import AdminLogin from './components/AdminLogin';
 import AdminDashboard from './components/AdminDashboard';
 import UserJoin from './components/UserJoin';
+import BackgroundMusic from './components/BackgroundMusic';
 import { UserCog, Users } from 'lucide-react';
 
 const App: React.FC = () => {
@@ -25,37 +26,37 @@ const App: React.FC = () => {
     teams: {},
   });
 
-  // Sync Room Data globally
+  // Firebase Real-time Sync - Replace polling with real-time listeners
   useEffect(() => {
-    const syncData = () => {
-      const room = getRoomData();
-      const teams = getTeamsData();
-      
+    // Subscribe to room changes
+    const unsubscribeRoom = subscribeToRoom((room) => {
       setGameState(prev => {
-        // If user is waiting in room and game starts, move to Intro/Map
         let nextStage = prev.stage;
-        
+
+        // If user is waiting in room and game starts, move to Intro
         if (prev.stage === Stage.WAITING_ROOM && room?.isStarted) {
-           nextStage = Stage.INTRO;
+          nextStage = Stage.INTRO;
         }
-        
-        // If game ended, move to success (or result view)
+
+        // If game ended, handle end state
         if (room?.isEnded && prev.stage !== Stage.SUCCESS && prev.stage !== Stage.ADMIN_DASHBOARD) {
-            // Force end for users
-           // Ideally show a "Game Over - Check Main Screen" but reusing Success for now or Failure
+          // Force end for users
         }
 
-        return { ...prev, room, teams, stage: nextStage };
+        return { ...prev, room, stage: nextStage };
       });
-    };
+    });
 
-    syncData();
-    window.addEventListener('storage', syncData);
-    const interval = setInterval(syncData, 1000); // Polling backup
+    // Subscribe to teams changes
+    const unsubscribeTeams = subscribeToTeams((teams) => {
+      setGameState(prev => ({ ...prev, teams }));
+    });
+
+    // Cleanup subscriptions on unmount
     return () => {
-      window.removeEventListener('storage', syncData);
-      clearInterval(interval);
-    }
+      unsubscribeRoom();
+      unsubscribeTeams();
+    };
   }, []);
 
   // --- Handlers ---
@@ -263,15 +264,20 @@ const App: React.FC = () => {
     <>
         {/* Global Timer synced with Server/Room Start Time */}
         {gameState.room?.startTime && (
-            <Timer 
-                startTime={gameState.room.startTime} 
-                durationMinutes={60} 
-                onTimeExpire={handleTimeExpire} 
+            <Timer
+                startTime={gameState.room.startTime}
+                durationMinutes={60}
+                onTimeExpire={handleTimeExpire}
             />
         )}
 
+        {/* Background Music - Available during active gameplay */}
+        {(gameState.stage === Stage.MAP || gameState.stage === Stage.PUZZLE_VIEW) && (
+            <BackgroundMusic />
+        )}
+
         {gameState.stage === Stage.PUZZLE_VIEW && gameState.currentLocationId ? (
-            <PuzzleView 
+            <PuzzleView
                 puzzle={PUZZLES[gameState.currentLocationId]}
                 onBack={handleBackToMap}
                 onSolve={handleSolvePuzzle}
@@ -279,7 +285,7 @@ const App: React.FC = () => {
                 onUseHint={handleUseHint}
             />
         ) : (
-            <MapScreen 
+            <MapScreen
                 unlockedLocations={unlockedLocations}
                 completedLocations={completedLocations}
                 onSelectLocation={handleSelectLocation}
